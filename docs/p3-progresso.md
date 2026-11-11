@@ -301,9 +301,16 @@ O CI agora também roda em PR para qualquer base, para que um PR empilhado tenha
   - a base passa a ser `buildpack-deps:jammy`. É o mesmo Ubuntu 22.04, já com curl, ca-certificates, gnupg, git, python3 e gcc/g++/make;
   - `jq` 1.8.2, `gh` 2.103.3 e `pip` 26.3 vêm de arquivos de release com sha256 fixo, para amd64 e arm64;
   - o Node.js 20 vem da imagem oficial `node:20-bookworm-slim`. Sai o `curl … | bash` do NodeSource, mas a base continua sem digest e o rustup continua por `curl | sh`, então o SEG-TS-14 segue aberto.
+- **Medido no M1, no `981b51a`, só em linux/amd64:**
+  - build da imagem nova: rc 0;
+  - os 18 testes `#[ignore]` com Docker e Postgres, já com a imagem nova: 18 de 18;
+  - como root, as 19 ferramentas conferidas estão presentes: curl, git, gpg, jq, gcc, g++, make, python3, pip3, gh, node, npm, npx, rustup, cargo, rustc, rustfmt, cargo-clippy e claude. O `stepyard` tem uid 1000;
+  - o passo do ripgrep do `check.yml`, num contêiner linux/amd64: `+pcre2`, e o `audit-patterns.sh` limpo;
+  - o actionlint 1.7.7 não acusa nada no `check.yml`.
 - **Não verificado ainda:**
-  - o build da imagem nova e os testes Docker, que vão para o M1;
-  - se o runner resolve os nomes de que o build ainda precisa (github.com, files.pythonhosted.org, o Docker Hub e o rustup). Só o CI mostra isso.
+  - o build em arm64, que é o que um usuário de Apple Silicon constrói. Os sha256 de arm64 do `jq` e do `gh` batem com os checksums publicados, mas esse ramo nunca rodou;
+  - pela leitura do Dockerfile, a imagem nova não tem o `corepack` no PATH: só `npm` e `npx` ganham link. O `python3-setuptools` e o `python3-wheel` não foram comparados entre as duas imagens. Nada disso foi medido;
+  - se o runner resolve os nomes de que o build ainda precisa: github.com, files.pythonhosted.org, o Docker Hub, sh.rustup.rs e static.rust-lang.org, e o registro do npm. Só o CI mostra isso.
 
 **Medido:**
 - **Cobertura:** 77,40% das linhas (23.629 linhas, 5.339 sem cobertura), com cargo-llvm-cov 0.9.1 e Rust 1.88, num contêiner linux/amd64 com Postgres 16. Todos os testes passaram nessa medição. O piso de 75 deixa margem para diferenças do runner.
