@@ -295,6 +295,16 @@ Autorizado à parte em 10/11, 19:16. Três commits: `756f91e` (testes), `7d5df90
 
 O CI agora também roda em PR para qualquer base, para que um PR empilhado tenha CI.
 
+**Depois da abertura da PR #2 (11/11): CI sem apt.** No run 43038229044 (`1e4a0ba`), dois passos caíram quatro vezes porque os runners não resolviam os nomes do arquivo do Ubuntu: o `apt-get install ripgrep` deu `Temporary failure resolving 'azure.archive.ubuntu.com'`, e o `apt-get` do `docker build` da imagem sandbox deu `Could not resolve 'archive.ubuntu.com'`. A repetição do último run verde da `analise-stepyard`, que ainda usa `free-disk-space@main`, caiu no mesmo passo; então o pin da action não é a causa. A correção tira o apt dos dois caminhos:
+- **`check.yml`:** o ripgrep 15.2.0 vem do release oficial, com sha256 fixo. O passo falha se `rg --version` não mostrar `+pcre2`, que o `audit-patterns.sh` exige. A 15.2.0 com PCRE2 é a versão que passou os portões no M1.
+- **`Dockerfile.sandbox`, que é a imagem do produto e vai embutida no binário:**
+  - a base passa a ser `buildpack-deps:jammy`. É o mesmo Ubuntu 22.04, já com curl, ca-certificates, gnupg, git, python3 e gcc/g++/make;
+  - `jq` 1.8.2, `gh` 2.103.3 e `pip` 26.3 vêm de arquivos de release com sha256 fixo, para amd64 e arm64;
+  - o Node.js 20 vem da imagem oficial `node:20-bookworm-slim`. Sai o `curl … | bash` do NodeSource, mas a base continua sem digest e o rustup continua por `curl | sh`, então o SEG-TS-14 segue aberto.
+- **Não verificado ainda:**
+  - o build da imagem nova e os testes Docker, que vão para o M1;
+  - se o runner resolve os nomes de que o build ainda precisa (github.com, files.pythonhosted.org, o Docker Hub e o rustup). Só o CI mostra isso.
+
 **Medido:**
 - **Cobertura:** 77,40% das linhas (23.629 linhas, 5.339 sem cobertura), com cargo-llvm-cov 0.9.1 e Rust 1.88, num contêiner linux/amd64 com Postgres 16. Todos os testes passaram nessa medição. O piso de 75 deixa margem para diferenças do runner.
 - **TEST-03:** sem URL de banco, com `STEPYARD_REQUIRE_DB=1`, o `cli_execute` teve 4 de 4 falhas e o `agent_replay` 9 de 9. Sem a variável, eles pulam e passam, como antes.

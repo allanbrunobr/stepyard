@@ -22,13 +22,15 @@
 
 set -uo pipefail
 
-# Resolve ripgrep once: CI installs it as /usr/bin/rg, dev shells usually have
-# /usr/local/bin/rg (Homebrew) or /opt/homebrew/bin/rg (Apple Silicon). Failing
-# loudly here is better than a silent "no matches" that hides a broken audit.
+# Resolve ripgrep once: CI installs it as /usr/local/bin/rg from the ripgrep
+# release, dev shells usually have /usr/local/bin/rg (Homebrew) or
+# /opt/homebrew/bin/rg (Apple Silicon). The rg must have PCRE2 (`--pcre2`);
+# without it the self-test below fails. Failing loudly here is better than a
+# silent "no matches" that hides a broken audit.
 if ! command -v rg >/dev/null 2>&1; then
     echo "audit-patterns.sh: ripgrep (rg) not found on PATH" >&2
-    echo "  CI: add 'sudo apt-get install -y ripgrep' before running this script" >&2
-    echo "  Dev: 'brew install ripgrep' or equivalent" >&2
+    echo "  CI: the 'Ensure ripgrep is installed' step of .github/workflows/check.yml installs it" >&2
+    echo "  Dev: 'brew install ripgrep', or 'cargo install ripgrep --features pcre2'" >&2
     exit 2
 fi
 

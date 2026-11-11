@@ -240,12 +240,17 @@ jobs:
       # owns the persistence boundary.
       - name: Ensure ripgrep is installed
         if: steps.changes.outputs.docs_only != 'true'
+        # From the ripgrep release, pinned by sha256, not apt: on 2026-11-11
+        # the runners could not resolve the Ubuntu archives. The audits use
+        # `rg --pcre2`, so the step fails unless the binary has PCRE2.
         run: |
-          if ! command -v rg >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y ripgrep
-          fi
+          curl -fsSL -o /tmp/rg.tar.gz \
+            https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-x86_64-unknown-linux-musl.tar.gz
+          echo "33e15bcf1624b25cdd2a55813a47a2f95dbe126268203e76aa6a585d1e7b149c  /tmp/rg.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/rg.tar.gz -C /tmp ripgrep-15.2.0-x86_64-unknown-linux-musl/rg
+          sudo install -m 0755 /tmp/ripgrep-15.2.0-x86_64-unknown-linux-musl/rg /usr/local/bin/rg
           rg --version
+          rg --version | grep -F '+pcre2' >/dev/null
 
       - name: Pattern audits (blocking)
         if: steps.changes.outputs.docs_only != 'true'

@@ -8,30 +8,56 @@
 # scenarios (code-review, fix-issue, refactor, weekly-report,
 # security-audit, flaky-test-fix).
 # ──────────────────────────────────────────────────────────────
-FROM ubuntu:22.04
+#
+# No apt-get here: the build must not depend on the Ubuntu package
+# archives being reachable (on 2026-11-11 the CI runners could not
+# resolve them). The base already ships Ubuntu 22.04 with curl,
+# ca-certificates, gnupg, git, python3 and gcc/g++/make; jq, gh and
+# pip come from release files pinned by sha256, Node.js from the
+# official image.
+# ──────────────────────────────────────────────────────────────
+FROM buildpack-deps:jammy
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV HOME=/root
 
-# ── System packages ──────────────────────────────────────────
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl ca-certificates gnupg git jq \
-    build-essential python3 python3-pip \
-    && rm -rf /var/lib/apt/lists/*
+# ── jq and GitHub CLI (gh), pinned by sha256 ────────────────
+RUN set -eu; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) jq_sha=b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f; \
+             gh_sha=4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d ;; \
+      arm64) jq_sha=8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309; \
+             gh_sha=ee32df2323c8847f5fac6cb6b4b69ca75828e9329a8f22f677021f7b3306ce63 ;; \
+      *) echo "unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /usr/local/bin/jq \
+      "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-${arch}"; \
+    echo "${jq_sha}  /usr/local/bin/jq" | sha256sum -c -; \
+    chmod 0755 /usr/local/bin/jq; \
+    curl -fsSL -o /tmp/gh.tar.gz \
+      "https://github.com/cli/cli/releases/download/v2.103.3/gh_2.103.3_linux_${arch}.tar.gz"; \
+    echo "${gh_sha}  /tmp/gh.tar.gz" | sha256sum -c -; \
+    tar -xzf /tmp/gh.tar.gz -C /tmp; \
+    install -m 0755 "/tmp/gh_2.103.3_linux_${arch}/bin/gh" /usr/local/bin/gh; \
+    rm -rf /tmp/gh.tar.gz "/tmp/gh_2.103.3_linux_${arch}"
 
-# ── GitHub CLI (gh) ──────────────────────────────────────────
-RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-      | dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg \
-    && chmod go+r /usr/share/keyrings/githubcli-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-      | tee /etc/apt/sources.list.d/github-cli.list > /dev/null \
-    && apt-get update && apt-get install -y gh \
-    && rm -rf /var/lib/apt/lists/*
+# ── pip (the base has python3 but not pip), pinned by sha256 ─
+RUN set -eu; \
+    whl=/tmp/pip-26.3-py3-none-any.whl; \
+    curl -fsSL -o "$whl" \
+      https://files.pythonhosted.org/packages/07/25/ee8c38ae72d66b844ce8eb9711ba905dba21ca1a8a0c960057c41cd23337/pip-26.3-py3-none-any.whl; \
+    echo "f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13  $whl" | sha256sum -c -; \
+    python3 "$whl/pip" install --no-cache-dir --no-index "$whl"; \
+    rm -f "$whl"
 
-# ── Node.js 20 LTS ──────────────────────────────────────────
-RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-    && apt-get install -y nodejs \
-    && rm -rf /var/lib/apt/lists/*
+# ── Node.js 20 LTS (from the official image) ────────────────
+COPY --from=node:20-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:20-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=node:20-bookworm-slim /usr/local/include/node /usr/local/include/node
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && node --version && npm --version
 
 # ── Rust toolchain (stable) ─────────────────────────────────
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
