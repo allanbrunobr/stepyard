@@ -12,9 +12,9 @@
 # No apt-get here: the build must not depend on the Ubuntu package
 # archives being reachable (on 2026-11-11 the CI runners could not
 # resolve them). The base already ships Ubuntu 22.04 with curl,
-# ca-certificates, gnupg, git, python3 and gcc/g++/make; jq, gh and
-# pip come from release files pinned by sha256, Node.js from the
-# official image.
+# ca-certificates, gnupg, git, python3 and gcc/g++/make; jq, gh,
+# pip, setuptools and wheel come from release files pinned by sha256,
+# Node.js (with npm, npx and corepack) from the official image.
 # ──────────────────────────────────────────────────────────────
 FROM buildpack-deps:jammy
 
@@ -51,13 +51,33 @@ RUN set -eu; \
     python3 "$whl/pip" install --no-cache-dir --no-index "$whl"; \
     rm -f "$whl"
 
+# ── setuptools and wheel, which the apt python3-pip used to pull in ─
+# (wheel needs packaging), pinned by sha256
+RUN set -eu; \
+    d=/tmp/pywheels; mkdir "$d"; \
+    curl -fsSL -o "$d/setuptools-84.2.1-py3-none-any.whl" \
+      https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl; \
+    curl -fsSL -o "$d/wheel-0.48.0-py3-none-any.whl" \
+      https://files.pythonhosted.org/packages/2e/29/69cfbb602cd91690c55d38ba9fe53e6a7e76a6fa647bf38f19c138d25449/wheel-0.48.0-py3-none-any.whl; \
+    curl -fsSL -o "$d/packaging-26.3-py3-none-any.whl" \
+      https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl; \
+    printf '%s\n' \
+      "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2  $d/setuptools-84.2.1-py3-none-any.whl" \
+      "3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab  $d/wheel-0.48.0-py3-none-any.whl" \
+      "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c  $d/packaging-26.3-py3-none-any.whl" \
+      | sha256sum -c -; \
+    python3 -m pip install --no-cache-dir --no-index "$d"/*.whl; \
+    rm -rf "$d"; \
+    python3 -c 'import setuptools, wheel'
+
 # ── Node.js 20 LTS (from the official image) ────────────────
 COPY --from=node:20-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:20-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
 COPY --from=node:20-bookworm-slim /usr/local/include/node /usr/local/include/node
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
-    && node --version && npm --version
+    && ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
+    && node --version && npm --version && corepack --version
 
 # ── Rust toolchain (stable) ─────────────────────────────────
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
