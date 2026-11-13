@@ -299,7 +299,7 @@ O CI agora também roda em PR para qualquer base, para que um PR empilhado tenha
 - **`check.yml`:** o ripgrep 15.2.0 vem do release oficial, com sha256 fixo. O passo falha se `rg --version` não mostrar `+pcre2`, que o `audit-patterns.sh` exige. A 15.2.0 com PCRE2 é a versão que passou os portões no M1.
 - **`Dockerfile.sandbox`, que é a imagem do produto e vai embutida no binário:**
   - a base passa a ser `buildpack-deps:jammy`. É o mesmo Ubuntu 22.04, já com curl, ca-certificates, gnupg, git, python3 e gcc/g++/make;
-  - `jq` 1.8.2, `gh` 2.103.3 e `pip` 26.3 vêm de arquivos de release com sha256 fixo, para amd64 e arm64;
+  - `jq` 1.8.2, `gh` 2.103.3 e `pip` 26.3 vêm de arquivos de release com sha256 fixo, para amd64 e arm64. O setuptools, o wheel e o packaging entraram depois, no `c97da9e` (abaixo);
   - o Node.js 20 vem da imagem oficial `node:20-bookworm-slim`. Sai o `curl … | bash` do NodeSource, mas a base continua sem digest e o rustup continua por `curl | sh`, então o SEG-TS-14 segue aberto.
 - **Medido no M1, no `981b51a`, só em linux/amd64:**
   - build da imagem nova: rc 0;
@@ -307,9 +307,17 @@ O CI agora também roda em PR para qualquer base, para que um PR empilhado tenha
   - como root, as 19 ferramentas conferidas estão presentes: curl, git, gpg, jq, gcc, g++, make, python3, pip3, gh, node, npm, npx, rustup, cargo, rustc, rustfmt, cargo-clippy e claude. O `stepyard` tem uid 1000;
   - o passo do ripgrep do `check.yml`, num contêiner linux/amd64: `+pcre2`, e o `audit-patterns.sh` limpo;
   - o actionlint 1.7.7 não acusa nada no `check.yml`.
+- **Paridade com a imagem anterior (13/11, no M1):**
+  - a lista de 19 ferramentas não cobria tudo o que a imagem anterior trazia. Medidas as duas imagens, a do `981b51a` não tinha `corepack`, `setuptools` nem `wheel`. A anterior (`1e4a0ba`, com apt) tinha `/usr/bin/corepack`, setuptools 59.6.0 e wheel 0.37.1;
+  - o `c97da9e` devolve os três. O `corepack` ganha link, como o `npm` e o `npx`. O setuptools 84.2.1, o wheel 0.48.0 e o packaging 26.3, de que o wheel precisa, vêm de wheels do PyPI com sha256 fixo, ainda sem apt. O build falha se faltar o `corepack` ou um dos dois imports.
+- **Medido no M1, no `c97da9e`, em linux/amd64 e em linux/arm64:**
+  - o arm64 foi construído por emulação no M1, não num Mac com Apple Silicon;
+  - os dois builds deram rc 0, e as conferências de sha256 do `jq`, do `gh`, do `pip` e dos três wheels deram OK;
+  - nas duas arquiteturas, a imagem tem as 19 ferramentas, mais `corepack` 0.34.6, setuptools 84.2.1, wheel 0.48.0 e packaging 26.3. Como `stepyard`, com `HOME=/home/stepyard`, `corepack`, os imports de `setuptools` e `wheel`, `node` e `claude` funcionam;
+  - antes disso, no `981b51a`, o build arm64 também deu rc 0, e o `jq`, o `gh`, o `node`, o `npm`, o `pip` e o `claude` rodaram em aarch64.
 - **Não verificado ainda:**
-  - o build em arm64, que é o que um usuário de Apple Silicon constrói. Os sha256 de arm64 do `jq` e do `gh` batem com os checksums publicados, mas esse ramo nunca rodou;
-  - pela leitura do Dockerfile, a imagem nova não tem o `corepack` no PATH: só `npm` e `npx` ganham link. O `python3-setuptools` e o `python3-wheel` não foram comparados entre as duas imagens. Nada disso foi medido;
+  - os 18 testes Docker não foram repetidos no `c97da9e`. O resultado de 18 de 18 é do `981b51a`;
+  - o build num Mac com Apple Silicon de verdade;
   - se o runner resolve os nomes de que o build ainda precisa: github.com, files.pythonhosted.org, o Docker Hub, sh.rustup.rs e static.rust-lang.org, e o registro do npm. Só o CI mostra isso.
 
 **Medido:**
